@@ -1,8 +1,7 @@
 """Projet GestionsDechet : classification et détection d'anomalies de déchets.
 
-Façade d'accès rapide (``src.Load_data``, ``src.evaluation``, ...). Les imports
-sont paresseux : TensorFlow n'est chargé que si une fonction qui en dépend est
-réellement utilisée.
+Façade d'accès rapide avec imports résolus à la demande. Les modèles
+d'apprentissage profond sont implémentés avec PyTorch.
 """
 from __future__ import annotations
 
@@ -22,6 +21,21 @@ _EXPORTS: dict[str, str] = {
     "JEPAMaskingConfig": "src.classification.ijepa",
     "JEPAMaskGenerator": "src.classification.ijepa",
     "IJEPADataGenerator": "src.classification.ijepa",
+    "WasteCNN": "src.classification.cnn",
+    "WasteCNNLocalHead": "src.classification.cnn",
+    "IJEPAModel": "src.classification.ijepa_model",
+    "ResidualVAE": "src.anomaly_detection.vae",
+    "build_vae": "src.anomaly_detection.vae",
+    "build_memory_bank": "src.anomaly_detection.feature_bank",
+    "compute_anomaly_score": "src.anomaly_detection.feature_bank",
+    "compute_scores": "src.anomaly_detection.feature_bank",
+    "extract_patch_features": "src.anomaly_detection.feature_bank",
+    "extract_global_features": "src.anomaly_detection.feature_bank",
+    "fit_feature_detector": "src.anomaly_detection.feature_bank",
+    "score_feature_detector": "src.anomaly_detection.feature_bank",
+    "train_classifier": "src.utils.torch_training",
+    "train_ijepa": "src.utils.torch_training",
+    "train_vae": "src.utils.torch_training",
     "eval_with_thresholds": "src.anomaly_detection.thresholds",
     "plot_threshold_results": "src.anomaly_detection.thresholds",
 }

@@ -2,7 +2,7 @@
 import random
 import math
 import numpy as np
-import tensorflow as tf
+import torch
 import matplotlib.pyplot as plt
 
 class JEPAMaskingConfig:
@@ -212,7 +212,7 @@ class JEPAMaskGenerator:
         
         return vis
 
-class IJEPADataGenerator(tf.keras.utils.Sequence):
+class IJEPADataGenerator:
     """
     Générateur de données pour I-JEPA avec masquage.
     Retourne ((images_masquees, target_data), labels)
@@ -220,15 +220,20 @@ class IJEPADataGenerator(tf.keras.utils.Sequence):
     
     def __init__(self, images, labels=None, batch_size=32, img_size=64, patch_size=8, shuffle=True, **kwargs):
 
-        super().__init__(**kwargs)
-        self.images = images.astype(np.float32)
-        self.labels = labels
+        self.images = np.asarray(images, dtype=np.float32)
+        if self.images.ndim != 4 or self.images.shape[1:3] != (img_size, img_size):
+            raise ValueError(f"Images attendues au format NHWC avec taille {img_size}x{img_size}; reçu {self.images.shape}")
+        if batch_size <= 0:
+            raise ValueError("batch_size doit être strictement positif")
+        self.labels = None if labels is None else np.asarray(labels)
+        if self.labels is not None and len(self.labels) != len(self.images):
+            raise ValueError("Le nombre de labels doit correspondre au nombre d'images")
         self.batch_size = batch_size
         self.img_size = img_size
         self.patch_size = patch_size
         self.shuffle = shuffle
         
-        self.config = JEPAMaskingConfig.standard(img_size=64, patch_size=8)
+        self.config = JEPAMaskingConfig.standard(img_size=img_size, patch_size=patch_size)
         self.mask_generator = JEPAMaskGenerator(self.config)
         
         self.indices = np.arange(len(images))
@@ -288,7 +293,8 @@ class IJEPADataGenerator(tf.keras.utils.Sequence):
     def __getitem__(self, idx):
         batch_indices = self.indices[idx * self.batch_size:(idx + 1) * self.batch_size]
         batch_images = self.images[batch_indices]
-        batch_images = batch_images / 255.0
+        if batch_images.max(initial=0) > 1.0:
+            batch_images = batch_images / 255.0
         
         # Générer les masques
         context_masks, target_masks_list = self.mask_generator.generate_masks(len(batch_images))
@@ -304,16 +310,18 @@ class IJEPADataGenerator(tf.keras.utils.Sequence):
         padded_target_masks, mask_lengths = self._pad_target_masks(target_masks_list)
         
         # Convertir en tenseurs
-        padded_target_masks = tf.constant(padded_target_masks, dtype=tf.int32)
-        mask_lengths = tf.constant(mask_lengths, dtype=tf.int32)
+        # PyTorch utilise le format NCHW (batch, canaux, hauteur, largeur).
+        context_images = torch.from_numpy(context_images).permute(0, 3, 1, 2).contiguous()
+        padded_target_masks = torch.from_numpy(padded_target_masks).long()
+        mask_lengths = torch.from_numpy(mask_lengths).long()
         target_data = (padded_target_masks, mask_lengths)
         
         if self.labels is not None:
             batch_labels = self.labels[batch_indices]
-            batch_labels = tf.constant(batch_labels, dtype=tf.int32)
+            batch_labels = torch.as_tensor(batch_labels, dtype=torch.long)
             return (context_images, target_data), batch_labels
         else:
-            dummy_labels = tf.zeros(len(batch_indices), dtype=tf.int32)
+            dummy_labels = torch.zeros(len(batch_indices), dtype=torch.long)
             return (context_images, target_data), dummy_labels
     
     def on_epoch_end(self):
@@ -329,15 +337,18 @@ class IJEPADataGenerator(tf.keras.utils.Sequence):
         
         # Récupérer les images originales
         batch_indices = self.indices[batch_idx * self.batch_size:(batch_idx + 1) * self.batch_size]
-        original_images = self.images[batch_indices].astype(np.uint8)
+        original_images = self.images[batch_indices]
+        if original_images.max(initial=0) <= 1.0:
+            original_images = original_images * 255.0
+        original_images = np.clip(original_images, 0, 255).astype(np.uint8)
         
         #  Vérifier le type et convertir si nécessaire
-        if hasattr(context_images, 'numpy'):
-            context_images = context_images.numpy()
-        if hasattr(padded_target_masks, 'numpy'):
-            padded_target_masks = padded_target_masks.numpy()
-        if hasattr(mask_lengths, 'numpy'):
-            mask_lengths = mask_lengths.numpy()
+        if isinstance(context_images, torch.Tensor):
+            context_images = context_images.permute(0, 2, 3, 1).cpu().numpy()
+        if isinstance(padded_target_masks, torch.Tensor):
+            padded_target_masks = padded_target_masks.cpu().numpy()
+        if isinstance(mask_lengths, torch.Tensor):
+            mask_lengths = mask_lengths.cpu().numpy()
         
         # Reconstruire les target_masks
         target_masks_list = []

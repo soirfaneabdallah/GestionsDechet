@@ -1,5 +1,6 @@
-"""Composants liés à la classification (JEPA : masquage et générateur de lots).
+"""Modèles de classification PyTorch et outils de masquage I-JEPA."""
+from .cnn import WasteCNN, WasteCNNLocalHead
+from .ijepa_model import IJEPAModel
+from .ijepa import JEPAMaskingConfig, JEPAMaskGenerator, IJEPADataGenerator
 
-Importer explicitement ``src.classification.ijepa`` : TensorFlow n'est chargé
-qu'à ce moment-là.
-"""
+__all__ = ["WasteCNN", "WasteCNNLocalHead", "IJEPAModel", "JEPAMaskingConfig", "JEPAMaskGenerator", "IJEPADataGenerator"]

@@ -1,9 +1,13 @@
-"""Détection d'anomalies (objets de déchets inconnus).
-
-Les modèles génératifs (VAE résiduel, auto-encodeur) et le banc de mémoire
-JEPA vivent encore dans les notebooks ; ce paquet accueille le code partagé
-extrait au fil de l'eau (voir ``thresholds``).
-"""
+"""Détection d'anomalies et VAE résiduel PyTorch."""
 from .thresholds import eval_with_thresholds, plot_threshold_results
+from .vae import ResidualVAE, build_vae
+from .feature_bank import (
+    extract_patch_features, build_memory_bank, compute_anomaly_score, compute_scores,
+    extract_global_features, fit_feature_detector, score_feature_detector,
+)
 
-__all__ = ["eval_with_thresholds", "plot_threshold_results"]
+__all__ = [
+    "eval_with_thresholds", "plot_threshold_results", "ResidualVAE", "build_vae",
+    "extract_patch_features", "build_memory_bank", "compute_anomaly_score", "compute_scores",
+    "extract_global_features", "fit_feature_detector", "score_feature_detector",
+]

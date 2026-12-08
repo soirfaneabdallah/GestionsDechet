@@ -18,7 +18,7 @@ def eval_with_thresholds(model: Any, X_test: np.ndarray, y_test: np.ndarray,
     """Évalue la détection d'inconnus pour chaque seuil de confiance.
 
     Args:
-        model: modèle Keras (sortie softmax multi-classes ou score binaire).
+        model: modèle PyTorch (logits multi-classes ou score binaire).
         X_test: images normalisées.
         y_test: étiquettes (0 = connu, 1 = inconnu).
         thresholds: seuils de confiance à tester.
@@ -26,7 +26,24 @@ def eval_with_thresholds(model: Any, X_test: np.ndarray, y_test: np.ndarray,
     Returns:
         Dictionnaire ``seuil -> {connus_detectes, inconnus_detectes, accuracy}``.
     """
-    probs = model.predict(X_test, verbose=0)
+    import torch
+    if isinstance(model, torch.nn.Module):
+        arr = np.asarray(X_test, dtype=np.float32)
+        if arr.ndim == 4 and arr.shape[-1] in (1, 3, 4):
+            arr = np.transpose(arr[..., :3], (0, 3, 1, 2))
+        if arr.max(initial=0) > 1.0: arr = arr / 255.0
+        device = next(model.parameters(), torch.empty(0)).device
+        model.eval(); chunks = []
+        with torch.inference_mode():
+            for start in range(0, len(arr), 64):
+                out = model(torch.from_numpy(np.ascontiguousarray(arr[start:start+64])).to(device))
+                if isinstance(out, (tuple, list)): out = out[0]
+                chunks.append(torch.softmax(out, dim=1).cpu().numpy())
+        probs = np.concatenate(chunks, axis=0)
+    elif hasattr(model, "predict"):
+        probs = model.predict(X_test)
+    else:
+        raise TypeError("model doit être un modèle PyTorch.")
     conf = np.max(probs, axis=1) if probs.ndim > 1 else probs
 
     results: Dict[float, Dict[str, float]] = {}

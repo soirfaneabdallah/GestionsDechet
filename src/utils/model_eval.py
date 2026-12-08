@@ -1,348 +1,116 @@
-"""Évaluation et comparaison de modèles de classification."""
-import time
+"""Évaluation et comparaison de modèles de classification PyTorch."""
+from __future__ import annotations
+import csv, json, os, time
+from datetime import datetime
+from pathlib import Path
 from typing import Dict, Tuple
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
+import torch
 from sklearn.metrics import confusion_matrix, classification_report, f1_score, accuracy_score
-from datetime import datetime
-import json
-import os
-import tensorflow as tf
-
 from .paths import FIGURES_DIR, METRICS_DIR
 
-def compare_models(y_true_test: np.ndarray,
-                   y_pred_test_model1: np.ndarray,
-                   y_pred_test_model2: np.ndarray,
-                   y_true_local: np.ndarray,
-                   y_pred_local_model1: np.ndarray,
-                   y_pred_local_model2: np.ndarray) -> Dict[str, Tuple[float, float]]:
-    """
-    Compare les performances de deux modèles sur un jeu de test et un jeu local.
-    
-    Calcule les pourcentages de données correctement et incorrectement classifiées
-    pour chaque modèle, puis affiche un graphe comparatif.
 
-    Parameters
-    ----------
-    y_true_test : np.ndarray
-        Labels réels du jeu de test.
-    y_pred_test_model1 : np.ndarray
-        Prédictions du modèle 1 sur le jeu de test.
-    y_pred_test_model2 : np.ndarray
-        Prédictions du modèle 2 sur le jeu de test.
-    y_true_local : np.ndarray
-        Labels réels du jeu local.
-    y_pred_local_model1 : np.ndarray
-        Prédictions du modèle 1 sur le jeu local.
-    y_pred_local_model2 : np.ndarray
-        Prédictions du modèle 2 sur le jeu local.
+def _predict_scores(model, X, batch_size=64):
+    if not isinstance(model, torch.nn.Module):
+        if hasattr(model, "predict"):
+            return np.asarray(model.predict(X))
+        raise TypeError("model doit être un torch.nn.Module PyTorch.")
+    device = next(model.parameters(), torch.empty(0)).device
+    arr = np.asarray(X)
+    if arr.ndim != 4: raise ValueError(f"X doit être un tenseur d'images 4D, reçu {arr.shape}")
+    if arr.shape[-1] in (1, 3, 4): arr = np.transpose(arr[..., :3], (0, 3, 1, 2))
+    arr = arr.astype(np.float32, copy=False)
+    if arr.max(initial=0) > 1.0: arr = arr / 255.0
+    model.eval(); outputs=[]
+    with torch.inference_mode():
+        for start in range(0, len(arr), batch_size):
+            xb = torch.from_numpy(np.ascontiguousarray(arr[start:start+batch_size])).to(device)
+            out = model(xb)
+            if isinstance(out, (tuple,list)): out=out[0]
+            outputs.append(torch.softmax(out,dim=1).cpu().numpy())
+    return np.concatenate(outputs,axis=0) if outputs else np.empty((0,0))
 
-    Returns
-    -------
-    results : Dict[str, Tuple[float, float]]
-        Dictionnaire contenant, pour chaque modèle et chaque dataset,
-        un tuple (pourcentage correct, pourcentage incorrect).
-    """
 
-    results: Dict[str, Tuple[float, float]] = {}
+def compare_models(y_true_test, y_pred_test_model1, y_pred_test_model2,
+                   y_true_local, y_pred_local_model1, y_pred_local_model2):
+    results={}
+    for name,truth,pred in [("Test_Model1",y_true_test,y_pred_test_model1),("Test_Model2",y_true_test,y_pred_test_model2),
+                            ("Local_Model1",y_true_local,y_pred_local_model1),("Local_Model2",y_true_local,y_pred_local_model2)]:
+        acc=float(np.mean(np.asarray(truth)==np.asarray(pred))*100); results[name]=(acc,100-acc)
+    labels=list(results); correct=[v[0] for v in results.values()]; incorrect=[v[1] for v in results.values()]
+    x=np.arange(len(labels)); width=.35; fig,ax=plt.subplots(figsize=(10,6))
+    b1=ax.bar(x-width/2,correct,width,label="Bien classé (%)"); b2=ax.bar(x+width/2,incorrect,width,label="Mal classé (%)")
+    ax.set_ylabel("Pourcentage (%)"); ax.set_title("Comparaison des performances des modèles"); ax.set_xticks(x,labels,rotation=20); ax.legend(); ax.grid(axis="y",linestyle="--",alpha=.7)
+    for bars in (b1,b2):
+        for bar in bars: ax.annotate(f"{bar.get_height():.1f}",(bar.get_x()+bar.get_width()/2,bar.get_height()),xytext=(0,3),textcoords="offset points",ha="center",va="bottom",fontsize=9)
+    plt.tight_layout(); plt.show(); return results
 
-    # --- Jeu de test ---
-    acc_test_m1 = np.mean(y_true_test == y_pred_test_model1) * 100
-    acc_test_m2 = np.mean(y_true_test == y_pred_test_model2) * 100
-    results["Test_Model1"] = (acc_test_m1, 100 - acc_test_m1)
-    results["Test_Model2"] = (acc_test_m2, 100 - acc_test_m2)
 
-    # --- Données locales ---
-    acc_local_m1 = np.mean(y_true_local == y_pred_local_model1) * 100
-    acc_local_m2 = np.mean(y_true_local == y_pred_local_model2) * 100
-    results["Local_Model1"] = (acc_local_m1, 100 - acc_local_m1)
-    results["Local_Model2"] = (acc_local_m2, 100 - acc_local_m2)
-
-    # --- Tracé comparatif ---
-    labels = list(results.keys())
-    correct = [val[0] for val in results.values()]
-    incorrect = [val[1] for val in results.values()]
-
-    x = np.arange(len(labels))
-    width = 0.35
-
-    fig, ax = plt.subplots(figsize=(10, 6))
-    bars1 = ax.bar(x - width/2, correct, width, label="Bien classé (%)")
-    bars2 = ax.bar(x + width/2, incorrect, width, label="Mal classé (%)")
-
-    ax.set_ylabel("Pourcentage (%)")
-    ax.set_title("Comparaison des performances des modèles")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=20)
-    ax.legend()
-    ax.grid(axis="y", linestyle="--", alpha=0.7)
-
-    # Affichage des valeurs sur les barres
-    for bars in (bars1, bars2):
-        for bar in bars:
-            height = bar.get_height()
-            ax.annotate(f"{height:.1f}",
-                        xy=(bar.get_x() + bar.get_width() / 2, height),
-                        xytext=(0, 3),
-                        textcoords="offset points",
-                        ha="center", va="bottom", fontsize=9)
-
-    plt.tight_layout()
-    plt.show()
-
-    return results
-
-def evaluation(model, X_test, y_test, return_conf_mat=True, return_clss=True, labels=[]):
-    # Prédictions
-    predict_proba = model.predict(X_test)
-    y_pred = np.argmax(predict_proba, axis=1)
-
-    # Matrice de confusion
-    conf_matrice = confusion_matrix(y_test, y_pred)
-
+def evaluation(model, X_test, y_test, return_conf_mat=True, return_clss=True, labels=None):
+    y_test=np.asarray(y_test).reshape(-1); scores=_predict_scores(model,X_test); y_pred=np.argmax(scores,axis=1)
+    cm=confusion_matrix(y_test,y_pred)
     if return_conf_mat:
-        print("========================================== Confusion Matrix =====================================================")
-        print(conf_matrice)
-        f, ax = plt.subplots(figsize=(6, 5))
-        conf_matrice_nor = conf_matrice.astype('float') / conf_matrice.sum(axis=1)[:, np.newaxis]
-        sns.heatmap(conf_matrice_nor, annot=True, fmt=".2%", linewidths=.5, ax=ax,
-                    xticklabels=labels, yticklabels=labels, cbar=False)
-        plt.ylabel("True class")
-        plt.xlabel("Predicted class")
-        plt.title("Normalized Confusion Matrix")
-        plt.show()
-
+        print("========================================== Confusion Matrix ====================================================="); print(cm)
+        denom=np.maximum(cm.sum(axis=1,keepdims=True),1); fig,ax=plt.subplots(figsize=(6,5))
+        sns.heatmap(cm/denom,annot=True,fmt=".2%",linewidths=.5,ax=ax,xticklabels=labels,yticklabels=labels,cbar=False)
+        ax.set_ylabel("True class"); ax.set_xlabel("Predicted class"); ax.set_title("Normalized Confusion Matrix"); plt.show()
     if return_clss:
         print("========================================= Detailed Metrics =====================================================")
-        # Rapport complet (inclut précision, rappel et f1-score par classe)
-        report = classification_report(y_test, y_pred, target_names=labels, digits=4)
-        print(report)
-
-        # F1 macro et weighted
-        f1_macro = f1_score(y_test, y_pred, average='macro')
-        f1_weighted = f1_score(y_test, y_pred, average='weighted')
-
-        print(f"Macro F1-score (unweighted): {f1_macro:.4f}")
-        print(f"Weighted F1-score: {f1_weighted:.4f}")
+        print(classification_report(y_test,y_pred,target_names=labels,digits=4,zero_division=0))
+        print(f"Macro F1-score (unweighted): {f1_score(y_test,y_pred,average='macro',zero_division=0):.4f}")
+        print(f"Weighted F1-score: {f1_score(y_test,y_pred,average='weighted',zero_division=0):.4f}")
     return y_pred
+
+
+def _history_dict(history):
+    if isinstance(history,dict): return {k:list(v) for k,v in history.items()}
+    if hasattr(history,"history"): return {k:list(v) for k,v in history.history.items()}
+    raise TypeError("historique doit être un dictionnaire ou exposer .history")
+
 
 def plot_result(historique, name_fig="fig", register_plot=False, register_history=True,
                 save_dir=None, figures_dir=FIGURES_DIR, metrics_dir=METRICS_DIR):
-    """
-    Affiche et sauvegarde les courbes d'entraînement pour TOUTES les métriques disponibles
-    
-    Args:
-        historique : objet History retourné par model.fit()
-        name_fig : nom du fichier pour la figure (sans extension)
-        register_plot : bool, sauvegarde la figure si True
-        register_history : bool, sauvegarde l'historique complet si True
-        save_dir : si fourni, dossier unique pour figure + historique (rétro-compatibilité)
-        figures_dir : dossier de la figure (défaut : results/figures)
-        metrics_dir : dossier de l'historique JSON/CSV (défaut : results/metrics)
-    
-    Returns:
-        dict: dictionnaire contenant toutes les métriques
-    """
-    
-    # Créer le répertoire de sauvegarde si nécessaire
-    if save_dir is not None:
-        figures_dir = metrics_dir = save_dir
-    if register_plot:
-        os.makedirs(figures_dir, exist_ok=True)
-    if register_history:
-        os.makedirs(metrics_dir, exist_ok=True)
-    
-    # Récupérer TOUTES les métriques disponibles dans l'historique
-    all_metrics = {}
-    for key, value in historique.history.items():
-        all_metrics[key] = value
-    
-    # Séparer les métriques d'entraînement et de validation
-    train_metrics = {}
-    val_metrics = {}
-    
-    for key, values in all_metrics.items():
-        if key.startswith('val_'):
-            val_metrics[key[4:]] = values  # enlève 'val_' du nom
-        else:
-            train_metrics[key] = values
-    
-    
-    # Déterminer le nombre de graphiques
-    n_plots = len(train_metrics)
-    if n_plots == 0:
-        print("Aucune métrique trouvée dans l'historique.")
-        return {}
-    
-    # Créer une grille adaptative
-    ncols = 2
-    nrows = (n_plots + ncols - 1) // ncols
-    
-    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(6*ncols, 5*nrows))
-    
-    # Aplatir axes pour un accès facile
-    if nrows == 1 and ncols == 1:
-        axes = [axes]
-    else:
-        axes = axes.flatten()
-    
-    epochs = range(1, len(train_metrics[list(train_metrics.keys())[0]]) + 1)
-    
-    # Pour chaque métrique, créer un graphique
-    for idx, (metric_name, train_values) in enumerate(train_metrics.items()):
-        ax = axes[idx]
-        
-        # Courbe d'entraînement
-        ax.plot(epochs, train_values, 'b-', label=f'Train {metric_name}', linewidth=2)
-        
-        # Courbe de validation si disponible
-        if metric_name in val_metrics:
-            ax.plot(epochs, val_metrics[metric_name], 'r-', label=f'Val {metric_name}', linewidth=2)
-        
-        
-        if metric_name in val_metrics:
-            best_val_idx = np.argmax(val_metrics[metric_name]) if 'acc' in metric_name.lower() or 'f1' in metric_name.lower() else np.argmin(val_metrics[metric_name])
-            best_val_val = val_metrics[metric_name][best_val_idx]
-            
-        
-        ax.set_xlabel('Epochs')
-        ax.set_ylabel(metric_name)
-        ax.set_title(f'{metric_name.capitalize()} : Train vs Validation')
-        ax.legend(loc='best')
-        ax.grid(True, alpha=0.3)
-    
-    # Cacher les axes inutilisés
-    for idx in range(len(train_metrics), len(axes)):
-        axes[idx].set_visible(False)
-    
+    if save_dir is not None: figures_dir=metrics_dir=save_dir
+    metrics=_history_dict(historique); train={k:v for k,v in metrics.items() if not k.startswith("val_")}
+    val={k[4:]:v for k,v in metrics.items() if k.startswith("val_")}
+    if not train: print("Aucune métrique trouvée dans l'historique."); return {}
+    ncols=2; nrows=(len(train)+ncols-1)//ncols; fig,axes=plt.subplots(nrows,ncols,figsize=(6*ncols,4*nrows),squeeze=False); axes=axes.ravel()
+    for i,(name,values) in enumerate(train.items()):
+        ax=axes[i]; ax.plot(range(1,len(values)+1),values,label=f"Train {name}")
+        if name in val: ax.plot(range(1,len(val[name])+1),val[name],label=f"Val {name}")
+        ax.set(xlabel="Époques",ylabel=name,title=f"{name} : entraînement / validation"); ax.legend(); ax.grid(alpha=.3)
+    for ax in axes[len(train):]: ax.set_visible(False)
     plt.tight_layout()
-    
-    # Sauvegarde de la figure
     if register_plot:
-        fig_path = os.path.join(figures_dir, f"{name_fig}.png")
-        plt.savefig(fig_path, dpi=300, bbox_inches='tight')
-        print(f"Figure sauvegardée : {fig_path}")
-    
+        Path(figures_dir).mkdir(parents=True,exist_ok=True); path=Path(figures_dir)/f"{name_fig}.png"; fig.savefig(path,dpi=300,bbox_inches="tight"); print(f"Figure sauvegardée : {path}")
     plt.show()
-    
-    # ============================================
-    # Sauvegarde de l'historique complet
-    # ============================================
+    summary={}; stamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for key,values in metrics.items():
+        if not values: continue
+        best_idx=int(np.argmax(values) if any(x in key.lower() for x in ("acc","f1","auc")) else np.argmin(values))
+        summary[key]={"best_value":float(values[best_idx]),"best_epoch":best_idx+1,"final_value":float(values[-1])}
     if register_history:
-        # Préparer les données pour la sauvegarde
-        history_dict = {
-            'all_metrics': {},
-            'summary': {},
-            'timestamp': datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        }
-        
-        # Sauvegarder toutes les métriques
-        for key, values in all_metrics.items():
-            history_dict['all_metrics'][key] = [float(x) for x in values]
-            
-            # Résumé
-            if 'acc' in key.lower() or 'f1' in key.lower():
-                best_idx = np.argmax(values)
-                best_val = values[best_idx]
-                final_val = values[-1]
-            else:
-                best_idx = np.argmin(values)
-                best_val = values[best_idx]
-                final_val = values[-1]
-            
-            history_dict['summary'][key] = {
-                'best_value': float(best_val),
-                'best_epoch': int(best_idx) + 1,
-                'final_value': float(final_val)
-            }
-        
-        # Sauvegarde en JSON
-        json_path = os.path.join(metrics_dir, f"{name_fig}_history.json")
-        with open(json_path, 'w', encoding='utf-8') as f:
-            json.dump(history_dict, f, indent=4, ensure_ascii=False)
-        print(f"Historique sauvegardé : {json_path}")
-        
-        # Sauvegarde en CSV
-        csv_path = os.path.join(metrics_dir, f"{name_fig}_history.csv")
-        with open(csv_path, 'w', encoding='utf-8') as f:
-            # En-tête
-            headers = ['epoch'] + list(all_metrics.keys())
-            f.write(','.join(headers) + '\n')
-            
-            # Données
-            max_len = max(len(v) for v in all_metrics.values())
-            for i in range(max_len):
-                row = [str(i + 1)]
-                for key in all_metrics.keys():
-                    val = all_metrics[key][i] if i < len(all_metrics[key]) else ''
-                    row.append(str(val))
-                f.write(','.join(row) + '\n')
-        print(f"CSV sauvegardé : {csv_path}")
+        Path(metrics_dir).mkdir(parents=True,exist_ok=True)
+        with open(Path(metrics_dir)/f"{name_fig}_history.json","w",encoding="utf-8") as f: json.dump({"all_metrics":metrics,"summary":summary,"timestamp":stamp},f,indent=2,ensure_ascii=False)
+        keys=list(metrics); max_len=max(map(len,metrics.values()))
+        with open(Path(metrics_dir)/f"{name_fig}_history.csv","w",newline="",encoding="utf-8") as f:
+            writer=csv.writer(f); writer.writerow(["epoch",*keys]);
+            for i in range(max_len): writer.writerow([i+1,*[metrics[k][i] if i<len(metrics[k]) else "" for k in keys]])
+    return metrics
 
 
-def compare_models_full(model1, model2, X_test, y_test, class_names):
-    """Compare deux modèles Keras (accuracy, F1, params, vitesse, matrices de confusion)."""
-    def evaluate_model(model, X, y_true):
-        start = time.time()
-        y_prob = model.predict(X)
-        end = time.time()
-        y_pred = np.argmax(y_prob, axis=1)
-        total_time = end - start
-        fps = len(X) / total_time
-
-        acc = accuracy_score(y_true, y_pred)
-        f1 = f1_score(y_true, y_pred, average='macro')
-        report = classification_report(y_true, y_pred, target_names=class_names, digits=4)
-        conf_matrix = confusion_matrix(y_true, y_pred)
-
-        return {
-            'acc': acc,
-            'f1': f1,
-            'fps': fps,
-            'time': total_time,
-            'y_pred': y_pred,
-            'report': report,
-            'conf_matrix': conf_matrix,
-            'params': model.count_params()
-        }
-
-    res1 = evaluate_model(model1, X_test, y_test)
-    res2 = evaluate_model(model2, X_test, y_test)
-
-    # --- Impression détaillée
-    print("==========  Détails - Modèle 1 ==========")
-    print(res1['report'])
-    print(f"Total params : {res1['params']}")
-    print(f"Accuracy : {res1['acc']:.4f} | F1-macro : {res1['f1']:.4f}")
-    print(f"Prediction time : {res1['time']:.2f}s | FPS : {res1['fps']:.2f}")
-
-    print("\n==========  Détails - Modèle 2 ==========")
-    print(res2['report'])
-    print(f"Total params : {res2['params']}")
-    print(f"Accuracy : {res2['acc']:.4f} | F1-macro : {res2['f1']:.4f}")
-    print(f"Prediction time : {res2['time']:.2f}s | FPS : {res2['fps']:.2f}")
-
-    # --- Matrices de confusion
-    fig, axs = plt.subplots(1, 2, figsize=(16, 6))
-    sns.heatmap(res1['conf_matrix'].astype('float') / res1['conf_matrix'].sum(axis=1)[:, np.newaxis],
-                annot=True, fmt=".2%", xticklabels=class_names, yticklabels=class_names,
-                ax=axs[0], cmap="Blues")
-    axs[0].set_title("Confusion Matrix - Model 1")
-
-    sns.heatmap(res2['conf_matrix'].astype('float') / res2['conf_matrix'].sum(axis=1)[:, np.newaxis],
-                annot=True, fmt=".2%", xticklabels=class_names, yticklabels=class_names,
-                ax=axs[1], cmap="Greens")
-    axs[1].set_title("Confusion Matrix - Model 2")
-    plt.tight_layout()
-    plt.show()
-
-    # --- Résumé comparatif
-    print("\n==========  Résumé comparatif ==========")
-    print(f"{'':<18} | {'Model 1':<12} | {'Model 2':<12}")
-    print(f"{'Accuracy':<18} | {res1['acc']:<12.4f} | {res2['acc']:<12.4f}")
-    print(f"{'Macro F1-score':<18} | {res1['f1']:<12.4f} | {res2['f1']:<12.4f}")
-    print(f"{'Params':<18} | {res1['params']:<12} | {res2['params']:<12}")
-    print(f"{'Time (s)':<18} | {res1['time']:<12.2f} | {res2['time']:<12.2f}")
-    print(f"{'FPS':<18} | {res1['fps']:<12.2f} | {res2['fps']:<12.2f}")
+def compare_models_full(model1,model2,X_test,y_test,class_names,batch_size=64):
+    def evaluate_model(model):
+        start=time.perf_counter(); probs=_predict_scores(model,X_test,batch_size); elapsed=time.perf_counter()-start
+        pred=np.argmax(probs,axis=1); params=sum(p.numel() for p in model.parameters()) if isinstance(model,torch.nn.Module) else None
+        return {"acc":accuracy_score(y_test,pred),"f1":f1_score(y_test,pred,average="macro",zero_division=0),"fps":len(X_test)/max(elapsed,1e-12),"time":elapsed,"y_pred":pred,"report":classification_report(y_test,pred,target_names=class_names,digits=4,zero_division=0),"conf_matrix":confusion_matrix(y_test,pred),"params":params}
+    r1=evaluate_model(model1); r2=evaluate_model(model2)
+    for i,r in enumerate((r1,r2),1): print(f"========== Détails - Modèle {i} ==========\n{r['report']}\nParamètres: {r['params']} | Accuracy: {r['acc']:.4f} | F1-macro: {r['f1']:.4f} | Temps: {r['time']:.2f}s | FPS: {r['fps']:.2f}")
+    fig,axs=plt.subplots(1,2,figsize=(16,6))
+    for ax,r,title in zip(axs,(r1,r2),("Model 1","Model 2")):
+        cm=r["conf_matrix"]; sns.heatmap(cm/np.maximum(cm.sum(axis=1,keepdims=True),1),annot=True,fmt=".2%",xticklabels=class_names,yticklabels=class_names,ax=ax); ax.set_title(f"Confusion Matrix - {title}")
+    plt.tight_layout(); plt.show()
+    print(f"Accuracy: {r1['acc']:.4f} / {r2['acc']:.4f} | Macro F1: {r1['f1']:.4f} / {r2['f1']:.4f} | Params: {r1['params']} / {r2['params']} | FPS: {r1['fps']:.2f} / {r2['fps']:.2f}")
+    return r1,r2
