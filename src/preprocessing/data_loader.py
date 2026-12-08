@@ -15,14 +15,18 @@ import math
 
 # Les archives .zip produites avant la réorganisation contiennent un pickle qui
 # référence l'ancien paquet ``outils`` : on redirige vers le module actuel.
-_LEGACY_MODULES = {"outils.data_loader": __name__}
+_LEGACY_MODULES = {
+    "outils": __name__,
+    "outils.data_loader": __name__,
+}
 
 
 class _LegacyCompatUnpickler(pickle.Unpickler):
-    """Unpickler capable de relire les anciennes archives (``outils.data_loader``)."""
+    """Unpickler compatible avec les anciennes archives."""
 
     def find_class(self, module, name):
-        return super().find_class(_LEGACY_MODULES.get(module, module), name)
+        module = _LEGACY_MODULES.get(module, module)
+        return super().find_class(module, name)
 
 
 class Load_data:
