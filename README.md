@@ -1,107 +1,80 @@
-# GestionsDechet — Classification et détection d'anomalies de déchets
+# GestionsDechet — Classification et détection d'anomalies
 
-![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)
-![TensorFlow](https://img.shields.io/badge/TensorFlow-2.21-orange.svg)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.7%2B-ee4c2c.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-Système de vision par ordinateur pour le tri des déchets, fondé sur le Deep Learning. Il combine deux fonctions :
+Système de vision par ordinateur pour le tri des déchets, fondé sur le Deep Learning. Il combine la classification de cinq catégories (`Canette`, `Organique`, `Plastique`, `Textile`, `Verre`) et l'étude de méthodes de détection d'objets inconnus.
 
-1. **Classification** d'une image parmi cinq catégories connues : `Canette`, `Organique`, `Plastique`, `Textile`, `Verre`.
-2. **Détection d'anomalies** : signaler les images qui n'appartiennent à aucune de ces catégories (objets inconnus).
+## Architectures
 
-Trois familles d'approches sont explorées dans les notebooks :
-
-| Fonction | Approche | Notebook |
+| Fonction | Approche | Implémentation |
 |---|---|---|
-| Classification | CNN Keras (jeu public + fine-tuning sur données locales) | `01_classification_cnn` |
-| Classification | Pré-entraînement auto-supervisé I-JEPA + tête de classification | `02_classification_jepa` |
-| Anomalies | VAE à blocs résiduels (score de reconstruction) | `03_anomalies_vae_residuel` |
-| Anomalies | Banc de mémoire sur les *features* JEPA, PCA, Isolation Forest, One-Class SVM | `02_classification_jepa` (fin du notebook) |
-| Anomalies | Seuil de confiance du classifieur softmax | `04_validation_modeles` |
+| Classification | CNN convolutionnel (240×240) et tête locale | `src/classification/cnn.py` |
+| Classification | I-JEPA : encodeur de patches, prédicteur latent, target encoder EMA (64×64) | `src/classification/ijepa.py`, `ijepa_model.py` |
+| Anomalies | VAE résiduel et erreur de reconstruction | `src/anomaly_detection/vae.py` |
+| Anomalies | Mémoire de patches I-JEPA, PCA + Isolation Forest / One-Class SVM | `src/anomaly_detection/feature_bank.py` |
+| Évaluation | Seuil de confiance, métriques et matrices de confusion | `src/anomaly_detection/thresholds.py`, `src/utils/model_eval.py` |
 
----
+Les modèles actifs sont en **PyTorch**. Le chargement et le prétraitement des images restent en NumPy/Pillow/Pandas : cette partie ne dépendait pas de TensorFlow et n'a pas été réécrite.
 
-## Structure du projet
+## Structure
 
 ```text
 GestionsDechet/
-│
-├── data/                          # Données (contenu non versionné)
-│   ├── train/                     #   dataset2.zip : jeu public (split 80/20 au chargement)
-│   ├── test/                      #   validation.zip, data_local.zip : données locales
-│   └── anomalies/                 #   detect_anomalie.zip : connus (0) / inconnus (1)
-│
-├── models/                        # Modèles entraînés (contenu non versionné)
-│   ├── classification/            #   model_cls_*.keras, model_jepa_cls_*.keras
-│   └── anomaly_detection/         #   model_dct_*.keras, checkpoints/
-│
+├── data/                         # Données non versionnées
+│   ├── train/                    # dataset2.zip
+│   ├── test/                     # validation.zip, data_local.zip
+│   └── anomalies/                # detect_anomalie.zip
+├── models/                       # Checkpoints .pth non versionnés
+│   ├── classification/
+│   └── anomaly_detection/
 ├── notebooks/
 │   ├── 01_classification_cnn.ipynb
 │   ├── 02_classification_jepa.ipynb
 │   ├── 03_anomalies_vae_residuel.ipynb
 │   ├── 04_validation_modeles.ipynb
-│   ├── archive/                   # Expériences abandonnées ou redondantes (voir ci-dessous)
-│   └── assets/udc1.png            # Logo utilisé dans les notebooks
-│
+│   ├── legacy_tensorflow/        # Versions Keras conservées comme référence
+│   ├── archive/                  # Anciennes expériences
+│   └── assets/
 ├── src/
-│   ├── __init__.py                # Façade : src.Load_data, src.evaluation, ... (imports paresseux)
-│   ├── preprocessing/
-│   │   ├── data_loader.py         #   Load_data : chargement, encodage, split, (dé)sérialisation .zip
-│   │   └── sampling.py            #   select_data, concat_datasets
-│   ├── classification/
-│   │   └── ijepa.py               #   JEPAMaskingConfig, JEPAMaskGenerator, IJEPADataGenerator
-│   ├── anomaly_detection/
-│   │   └── thresholds.py          #   eval_with_thresholds, plot_threshold_results
-│   └── utils/
-│       ├── paths.py               #   Chemins centralisés (DATA_DIR, MODELS_DIR, FIGURES_DIR, ...)
-│       ├── model_eval.py          #   evaluation, plot_result, compare_models, compare_models_full
-│       └── inference.py           #   prepare_image, predict
-│
-├── results/
-│   ├── figures/                   # Courbes, matrices de confusion (.png)
-│   └── metrics/                   # Historiques d'entraînement (.json, .csv)
-│
+│   ├── preprocessing/            # Load_data, sampling (framework indépendant)
+│   ├── classification/           # CNN, masquage et modèle I-JEPA
+│   ├── anomaly_detection/        # VAE résiduel et seuils
+│   └── utils/                    # Chemins, évaluation, inférence, entraînement
+├── results/                      # Figures et métriques
 ├── requirements.txt
-├── README.md
-└── LICENSE
+└── README.md
 ```
 
-### Rôle des notebooks
+## Installation Windows avec GPU NVIDIA
 
-| Notebook | Rôle | Statut |
-|---|---|---|
-| `01_classification_cnn` | Chargement, rééquilibrage (`select_data`), augmentation, entraînement et évaluation du CNN | Actif |
-| `02_classification_jepa` | Classifieur I-JEPA (64×64) et détection d'anomalies sur ses *features* | Actif |
-| `03_anomalies_vae_residuel` | VAE résiduel 240×240, seuils de détection, matrices de confusion connu/inconnu | Actif |
-| `04_validation_modeles` | Comparaison de modèles sur jeu public et données locales, seuil de confiance | Actif |
-| `archive/autoencoder_baseline` | Auto-encodeur 64×64 initial, supplanté par le VAE | Abandonné |
-| `archive/vae_predicteur_jepa_doublon` | Copie du VAE avec un prédicteur défini mais jamais utilisé | Redondant |
-| `archive/gan_augmentation` | GAN 64×64 pour générer des images | Abandonné |
-| `archive/pretraitement_hdf5_gan` | Export HDF5 des images générées par le GAN | Abandonné |
+Créer et activer l'environnement virtuel dans PowerShell :
 
-> Les notebooks portent leurs sorties d'exécution (figures, métriques) : ils sont volumineux (jusqu'à 21 Mo).
-
----
-
-## Installation
-
-Python 3.11 ou supérieur est requis.
-
-```bash
-git clone <URL_DU_DEPOT>
-cd GestionsDechet
-
-python -m venv venv
-source venv/bin/activate        # Windows : venv\Scripts\activate
-
-pip install -r requirements.txt
+```powershell
+python -m venv .env
+.\.env\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 ```
 
-## Utilisation
+Installer PyTorch avec les wheels CUDA 12.8 (adaptées aux GPU récents, dont RTX 5080), puis les autres dépendances :
 
-### 1. Placer les données
+```powershell
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements.txt
+```
 
-Les jeux d'images sont des objets `Load_data` sérialisés en `.zip`. Déposer les archives aux emplacements attendus par `src/utils/paths.py` :
+Vérifier l'accès au GPU :
+
+```powershell
+python -c "import torch; print(torch.__version__); print('CUDA:', torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'GPU indisponible')"
+```
+
+Les bibliothèques d'exécution CUDA nécessaires sont fournies avec les wheels PyTorch. Il n'est pas nécessaire d'installer TensorFlow, CUDA Toolkit ou cuDNN séparément pour exécuter les modèles PyTorch.
+
+## Données
+
+Déposer les archives `Load_data` aux emplacements définis dans `src/utils/paths.py` :
 
 ```text
 data/train/dataset2.zip
@@ -110,75 +83,52 @@ data/test/data_local.zip
 data/anomalies/detect_anomalie.zip
 ```
 
-Les anciennes archives (créées avant la réorganisation, avec l'ancien paquet `outils`) restent lisibles.
+Les archives historiques sérialisées avec l'ancien paquet `outils` restent prises en charge par le mécanisme de compatibilité de `data_loader.py`.
 
-Un dossier d'images classé par sous-dossiers de classes peut aussi être converti :
+## Lancer les notebooks
 
-```python
-from src.preprocessing import Load_data
-from src.utils.paths import TRAIN_DIR
-
-loader = Load_data(root_path=TRAIN_DIR / "images", image_shape=(240, 240, 3))
-loader.load()
-loader.save(TRAIN_DIR / "dataset2.zip")
-```
-
-### 2. Lancer les notebooks
-
-```bash
+```powershell
 jupyter lab notebooks/
 ```
 
-Chaque notebook démarre par une cellule d'initialisation qui ajoute la racine du projet au `sys.path` : il peut être lancé depuis n'importe quel dossier. Ordre conseillé : `01` → `02` → `03` → `04`.
+Ordre conseillé : `01` (CNN), `02` (I-JEPA), `03` (VAE), puis `04` (validation). Les notebooks opérationnels ont été réécrits pour PyTorch.
 
-Les modèles sont écrits dans `models/`, les figures dans `results/figures/` et les historiques dans `results/metrics/`.
+Les notebooks d'origine Keras sont conservés dans `notebooks/legacy_tensorflow/` à titre de référence uniquement. Les expériences historiques de `notebooks/archive/` sont également archivées et ne font pas partie du parcours PyTorch actif.
 
-### 3. Réutiliser le code
+## Exemple : entraîner le CNN
 
 ```python
-import src
+from src import Load_data
 from src.utils.paths import DATASET_PUBLIC, CLS_MODELS_DIR
+from src.classification.cnn import WasteCNN
+from src.utils.torch_training import train_classifier
 
-df = src.Load_data.load_object(DATASET_PUBLIC)
-df.encodage()
-(X_train, y_train), (X_test, y_test) = df.create_data(test_size=0.2)
+loader = Load_data.load_object(DATASET_PUBLIC)
+loader.encodage()
+(X_train, y_train), (X_val, y_val) = loader.create_data(test_size=0.2)
 
-X_bal, y_bal = src.select_data(X_train, y_train, n=200, random_state=40)
+model = WasteCNN(num_classes=len(loader.class_mapping_), input_size=X_train.shape[1])
+model, history = train_classifier(
+    model, X_train, y_train, X_val, y_val,
+    epochs=100, batch_size=32, learning_rate=1e-4,
+    checkpoint_path=CLS_MODELS_DIR / "waste_cnn.pth",
+)
 ```
 
-L'import de `src` ne charge pas TensorFlow tant qu'une fonction qui en dépend n'est pas appelée.
+Les données `Load_data` sont généralement en NHWC (`N, H, W, C`). Les utilitaires d'entraînement et d'évaluation les convertissent en NCHW (`N, C, H, W`) et normalisent les pixels de `[0,255]` vers `[0,1]` si nécessaire.
 
-### 4. Prédire sur une image
+## Checkpoints et compatibilité
+
+Les nouveaux modèles sont sauvegardés au format PyTorch `.pth` (état du modèle, époque et métrique de validation). Exemple de chargement :
 
 ```python
-from tensorflow.keras.models import load_model
-from src.utils.inference import predict
-
-discriminateur = load_model(CLS_MODELS_DIR / "<modèle_binaire>.keras")
-classificateur = load_model(CLS_MODELS_DIR / "model_cls_n_13.keras")
-predict("chemin/image.jpg", discriminateur, classificateur, target_size=240,
-        list_name=["Can", "Organic", "Plastic", "Textile", "Glass"])
+checkpoint = torch.load("models/classification/waste_cnn.pth",
+                        map_location="cuda", weights_only=True)
+model.load_state_dict(checkpoint["model_state_dict"])
+model.eval()
 ```
 
-`predict` suppose un discriminateur binaire connu/inconnu (sortie sigmoïde) ; la détection par VAE est, pour l'instant, utilisée dans les notebooks.
-
----
-
-## Périmètre actuel
-
-- `src/anomaly_detection/` ne contient que l'évaluation par seuil de confiance. Le VAE résiduel, l'auto-encodeur et le banc de mémoire JEPA sont définis dans les notebooks `02` et `03`.
-- `notebooks/02_classification_jepa` embarque une ancienne copie des classes de `src/classification/ijepa.py`.
-- Aucun script d'entraînement en ligne de commande : l'entraînement se fait dans les notebooks.
-
-## Technologies
-
-| Technologie | Utilisation |
-|---|---|
-| TensorFlow / Keras | Modèles (CNN, VAE, GAN, I-JEPA) |
-| scikit-learn | Métriques, PCA, Isolation Forest, One-Class SVM |
-| NumPy, pandas, Pillow | Données et images |
-| Matplotlib, seaborn | Visualisation |
-| tqdm, h5py | Suivi de progression ; export HDF5 (archive) |
+Les anciens modèles `.keras` ne sont pas directement chargeables par PyTorch. La migration des architectures et des boucles de formation ne convertit pas automatiquement les poids préexistants : les modèles doivent être réentraînés pour produire les checkpoints `.pth`.
 
 ## Licence
 
