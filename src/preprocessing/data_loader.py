@@ -531,30 +531,29 @@ class Load_data:
         self.copy()
 
     # ---------------------- Split train/test ----------------------
-    def create_data(self, test_size: float = 0.2, shuffle: bool = True):
-        """
-        Crée les ensembles d'entraînement et de test.
-        
-        :param test_size: proportion du jeu de test
-        :param shuffle: mélanger les données avant le split
-        :return: tuple ((X_train, Y_train), (X_test, Y_test))
+    def create_data(self, test_size: float = 0.2, shuffle: bool = True,
+                    random_state: int = 42, stratify: bool = True):
+        """Sépare les données en conservant si possible les proportions de classes.
+
+        Le jeu retourné comme test ne doit pas être réutilisé comme validation
+        pendant l'entraînement. Pour un protocole train/validation/test, appeler
+        cette méthode deux fois sur les partitions appropriées ou utiliser
+        ``sklearn.model_selection.train_test_split`` explicitement.
         """
         if self.data_ is None:
             raise ValueError("Aucune donnée chargée. Appelez load() d'abord.")
-        
-        # S'assurer que les labels sont encodés
         if isinstance(self.data_["Label"].iloc[0], str):
             self.encodage()
-        
+        labels = self.data_["Label"].to_numpy()
+        stratify_labels = labels if stratify and shuffle and pd.Series(labels).value_counts().min() >= 2 else None
         data_train, data_test = train_test_split(
-            self.data_, test_size=test_size, random_state=42, shuffle=shuffle
+            self.data_, test_size=test_size, random_state=random_state,
+            shuffle=shuffle, stratify=stratify_labels
         )
-        
-        X_train = np.array(data_train['Image'].tolist(), dtype=np.float32)
-        Y_train = np.array(data_train['Label'].tolist(), dtype=np.int32)
-        X_test = np.array(data_test['Image'].tolist(), dtype=np.float32)
-        Y_test = np.array(data_test['Label'].tolist(), dtype=np.int32)
-        
+        X_train = np.stack(data_train['Image'].to_numpy()).astype(np.float32)
+        Y_train = data_train['Label'].to_numpy(dtype=np.int64)
+        X_test = np.stack(data_test['Image'].to_numpy()).astype(np.float32)
+        Y_test = data_test['Label'].to_numpy(dtype=np.int64)
         return (X_train, Y_train), (X_test, Y_test)
 
     # ---------------------- Informations ----------------------
