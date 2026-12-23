@@ -1,0 +1,98 @@
+{
+  "seed": 42,
+  "classes": [
+    "Canette",
+    "Organique",
+    "Plastique",
+    "Textile",
+    "Verre"
+  ],
+  "protocol": {
+    "optimizer": "RMSprop",
+    "learning_rate_cnn": 0.0001,
+    "batch_size": 32,
+    "max_epochs": 200,
+    "early_stopping_patience": 30,
+    "reduce_lr_factor": 0.2,
+    "reduce_lr_patience": 15,
+    "cnn_l2": 0.001,
+    "public_split": {
+      "train": 8253,
+      "validation": 1457,
+      "test": 2428
+    },
+    "local_split": {
+      "adaptation_train": 320,
+      "adaptation_validation": 57,
+      "untouched_test": 162
+    },
+    "public_replay_per_class_max": 200
+  },
+  "historical_manuscript_reference": [
+    {
+      "evaluation": "Public historique",
+      "model": "CNN_Flatten",
+      "accuracy": 0.9304,
+      "macro_f1": 0.927
+    },
+    {
+      "evaluation": "Public historique",
+      "model": "CNN_GAP",
+      "accuracy": 0.9296,
+      "macro_f1": 0.9276
+    },
+    {
+      "evaluation": "Local historique",
+      "model": "CNN_Flatten",
+      "accuracy": 0.8647,
+      "macro_f1": 0.8608
+    },
+    {
+      "evaluation": "Local historique",
+      "model": "CNN_GAP",
+      "accuracy": 0.8529,
+      "macro_f1": 0.8472
+    }
+  ],
+  "new_public_results": [
+    {
+      "model": "CNN_Flatten",
+      "accuracy": 0.8850906095551895,
+      "macro_f1": 0.8814458496444612,
+      "weighted_f1": 0.8842948037932531,
+      "parameters": 3805557
+    },
+    {
+      "model": "CNN_GAP",
+      "accuracy": 0.8834431630971994,
+      "macro_f1": 0.8804251494010542,
+      "weighted_f1": 0.8829538362617961,
+      "parameters": 561525
+    }
+  ],
+  "new_local_adapted_results": [
+    {
+      "model": "CNN_Flatten_local_adapted",
+      "accuracy": 0.7716049382716049,
+      "macro_f1": 0.7380890563452871,
+      "weighted_f1": 0.7650994806784529,
+      "parameters": 3805557
+    },
+    {
+      "model": "CNN_GAP_local_adapted",
+      "accuracy": 0.7901234567901234,
+      "macro_f1": 0.7606179084073821,
+      "weighted_f1": 0.7872993932643055,
+      "parameters": 561525
+    }
+  ],
+  "checkpoints": {
+    "CNN_Flatten": "C:\\Users\\USER\\GestionsDechet\\models\\classification\\cnn_flatten_best.pth",
+    "CNN_GAP": "C:\\Users\\USER\\GestionsDechet\\models\\classification\\cnn_gap_best.pth"
+  },
+  "local_checkpoints": {
+    "CNN_Flatten": "C:\\Users\\USER\\GestionsDechet\\models\\classification\\cnn_flatten_local_best.pth",
+    "CNN_GAP": "C:\\Users\\USER\\GestionsDechet\\models\\classification\\cnn_gap_local_best.pth"
+  },
+  "note": "Les tests public et local sont exclus de l'entraînement et de la sélection des checkpoints."
+}

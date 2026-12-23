@@ -1,5 +1,5 @@
 """Modèles de classification PyTorch et outils de masquage I-JEPA."""
-from .cnn import WasteCNN, WasteCNNLocalHead
+from .cnn import WasteCNN
 from .ijepa_model import IJEPAModel
 from .ijepa import JEPAMaskingConfig, JEPAMaskGenerator, IJEPADataGenerator
 
