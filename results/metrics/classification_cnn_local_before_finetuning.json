@@ -1,0 +1,139 @@
+{
+  "protocol": "Modèles publics évalués directement sur le test local, avant fine-tuning.",
+  "results": [
+    {
+      "model": "CNN_Flatten_local_before_finetuning",
+      "accuracy": 0.6029684601113172,
+      "macro_f1": 0.518158883020154,
+      "weighted_f1": 0.5637434416877524,
+      "parameters": 3805557
+    },
+    {
+      "model": "CNN_GAP_local_before_finetuning",
+      "accuracy": 0.6530612244897959,
+      "macro_f1": 0.5887492013636718,
+      "weighted_f1": 0.6199879799055246,
+      "parameters": 561525
+    },
+    {
+      "model": "ResNet50_local_before_finetuning",
+      "accuracy": 0.7050092764378478,
+      "macro_f1": 0.642615366138326,
+      "weighted_f1": 0.6599112789263629,
+      "parameters": 23518277
+    }
+  ],
+  "per_class": {
+    "CNN_Flatten": [
+      {
+        "class": "Canette",
+        "precision": 0.56,
+        "recall": 0.9767441860465116,
+        "f1": 0.711864406779661,
+        "support": 129
+      },
+      {
+        "class": "Organique",
+        "precision": 0.875,
+        "recall": 0.3888888888888889,
+        "f1": 0.5384615384615384,
+        "support": 108
+      },
+      {
+        "class": "Plastique",
+        "precision": 0.6326530612244898,
+        "recall": 0.7294117647058823,
+        "f1": 0.6775956284153005,
+        "support": 170
+      },
+      {
+        "class": "Textile",
+        "precision": 0.5,
+        "recall": 0.48,
+        "f1": 0.4897959183673469,
+        "support": 50
+      },
+      {
+        "class": "Verre",
+        "precision": 0.4090909090909091,
+        "recall": 0.10975609756097561,
+        "f1": 0.17307692307692307,
+        "support": 82
+      }
+    ],
+    "CNN_GAP": [
+      {
+        "class": "Canette",
+        "precision": 0.6875,
+        "recall": 0.937984496124031,
+        "f1": 0.7934426229508197,
+        "support": 129
+      },
+      {
+        "class": "Organique",
+        "precision": 0.9230769230769231,
+        "recall": 0.5555555555555556,
+        "f1": 0.6936416184971098,
+        "support": 108
+      },
+      {
+        "class": "Plastique",
+        "precision": 0.5676855895196506,
+        "recall": 0.7647058823529411,
+        "f1": 0.6516290726817042,
+        "support": 170
+      },
+      {
+        "class": "Textile",
+        "precision": 0.6037735849056604,
+        "recall": 0.64,
+        "f1": 0.6213592233009708,
+        "support": 50
+      },
+      {
+        "class": "Verre",
+        "precision": 0.5625,
+        "recall": 0.10975609756097561,
+        "f1": 0.1836734693877551,
+        "support": 82
+      }
+    ],
+    "ResNet50": [
+      {
+        "class": "Canette",
+        "precision": 0.8187919463087249,
+        "recall": 0.9457364341085271,
+        "f1": 0.8776978417266187,
+        "support": 129
+      },
+      {
+        "class": "Organique",
+        "precision": 0.9767441860465116,
+        "recall": 0.3888888888888889,
+        "f1": 0.5562913907284768,
+        "support": 108
+      },
+      {
+        "class": "Plastique",
+        "precision": 0.5802919708029197,
+        "recall": 0.9352941176470588,
+        "f1": 0.7162162162162162,
+        "support": 170
+      },
+      {
+        "class": "Textile",
+        "precision": 0.7540983606557377,
+        "recall": 0.92,
+        "f1": 0.8288288288288288,
+        "support": 50
+      },
+      {
+        "class": "Verre",
+        "precision": 0.9166666666666666,
+        "recall": 0.13414634146341464,
+        "f1": 0.23404255319148937,
+        "support": 82
+      }
+    ]
+  }
+}
